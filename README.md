@@ -1,169 +1,94 @@
 # QA API Service
 
-API-сервис для управления вопросами и ответами, реализованный на Go с использованием PostgreSQL, GORM и Docker.
+A Q&A API in Go, backed by PostgreSQL, GORM, and Goose migrations, fully containerized.
 
-## Технологии
+## Stack
 
-- **Go 1.21** - основной язык программирования
-- **PostgreSQL** - база данных
-- **GORM** - ORM для работы с БД
-- **Goose** - миграции базы данных
-- **Gorilla Mux** - HTTP роутер
-- **Docker & Docker Compose** - контейнеризация
+- Go 1.23
+- PostgreSQL
+- GORM
+- Goose, for migrations
+- Gorilla Mux
+- Docker & Docker Compose
 
-## Архитектура проекта
+## Project layout
 
 ```
-qa-api/
-├── cmd/
-│   └── server/
-│       └── main.go          # Точка входа приложения
-├── internal/
-│   ├── models/              # Модели данных
-│   ├── repository/          # Слой работы с БД
-│   ├── service/             # Бизнес-логика
-│   └── handler/             # HTTP обработчики
-├── migrations/              # Миграции базы данных
-├── Dockerfile
-├── docker-compose.yml
-└── README.md
+cmd/server/           entry point
+internal/
+  models/              data models
+  repository/          database access
+  service/              business logic
+  handler/              HTTP handlers, request logging
+migrations/            Goose SQL migrations
 ```
 
-## API Endpoints
+## API
 
-### Questions (Вопросы)
+### Questions
 
-- `GET /questions/` - Получить список всех вопросов
-- `POST /questions/` - Создать новый вопрос
-  ```json
-  {
-    "text": "Текст вопроса"
-  }
-  ```
-- `GET /questions/{id}` - Получить вопрос и все ответы на него
-- `DELETE /questions/{id}` - Удалить вопрос (каскадно удаляет все ответы)
+- `GET /questions/` — list all questions
+- `POST /questions/` — create a question: `{ "text": "..." }`
+- `GET /questions/{id}` — get a question with all of its answers
+- `DELETE /questions/{id}` — delete a question (cascades to its answers)
 
-### Answers (Ответы)
+### Answers
 
-- `POST /questions/{id}/answers/` - Добавить ответ к вопросу
-  ```json
-  {
-    "user_id": "uuid-пользователя",
-    "text": "Текст ответа"
-  }
-  ```
-- `GET /answers/{id}` - Получить конкретный ответ
-- `DELETE /answers/{id}` - Удалить ответ
+- `POST /questions/{id}/answers/` — add an answer: `{ "user_id": "...", "text": "..." }`
+- `GET /answers/{id}` — get one answer
+- `DELETE /answers/{id}` — delete an answer
 
-## Запуск проекта
+## Running it
 
-### Требования
-
-- Docker
-- Docker Compose
-
-### Быстрый старт
-
-1. Клонируйте репозиторий:
 ```bash
-git clone <repository-url>
-cd qa-api
-```
-
-2. Запустите проект через Docker Compose:
-```bash
+git clone https://github.com/whiterage/qa-api-service.git
+cd qa-api-service
 docker-compose up --build
 ```
 
-Приложение будет доступно по адресу: `http://localhost:8080`
-
-База данных PostgreSQL будет доступна на порту `5432`.
-
-### Остановка
+The API is available on `http://localhost:8080`, PostgreSQL on `5432`. Goose applies migrations
+automatically before the server starts.
 
 ```bash
-docker-compose down
+docker-compose down       # stop
+docker-compose down -v    # stop and drop the database volume
 ```
 
-Для полной очистки (включая данные БД):
-```bash
-docker-compose down -v
-```
-
-## Примеры использования
-
-### Создать вопрос
+## Examples
 
 ```bash
 curl -X POST http://localhost:8080/questions/ \
   -H "Content-Type: application/json" \
-  -d '{"text": "Что такое Go?"}'
-```
+  -d '{"text": "What is Go?"}'
 
-### Получить все вопросы
-
-```bash
 curl http://localhost:8080/questions/
-```
 
-### Получить вопрос с ответами
-
-```bash
 curl http://localhost:8080/questions/1
-```
 
-### Добавить ответ
-
-```bash
 curl -X POST http://localhost:8080/questions/1/answers/ \
   -H "Content-Type: application/json" \
-  -d '{"user_id": "user-123", "text": "Go - это язык программирования"}'
-```
+  -d '{"user_id": "user-123", "text": "Go is a programming language"}'
 
-### Удалить вопрос
-
-```bash
 curl -X DELETE http://localhost:8080/questions/1
 ```
 
-## Тестирование
+## Tests
 
-Запуск тестов:
 ```bash
 go test ./...
+go test ./internal/handler   # a single package
 ```
 
-Или для конкретного пакета:
-```bash
-go test ./internal/handler
-```
+## Schema
 
-## Особенности реализации
+**`questions`** — `id` (serial PK), `text`, `created_at`
 
-- ✅ Чистая архитектура с разделением на слои (handler, service, repository)
-- ✅ Каскадное удаление ответов при удалении вопроса
-- ✅ Валидация входных данных
-- ✅ Логирование всех HTTP запросов
-- ✅ Миграции базы данных через Goose
-- ✅ Полная контейнеризация через Docker
-- ✅ Unit-тесты для handlers
+**`answers`** — `id` (serial PK), `question_id` (FK → `questions.id`, `ON DELETE CASCADE`),
+`user_id`, `text`, `created_at`
 
-## Структура базы данных
+## Environment variables
 
-### Таблица `questions`
-- `id` (SERIAL PRIMARY KEY)
-- `text` (TEXT NOT NULL)
-- `created_at` (TIMESTAMP)
-
-### Таблица `answers`
-- `id` (SERIAL PRIMARY KEY)
-- `question_id` (INTEGER, FOREIGN KEY -> questions.id ON DELETE CASCADE)
-- `user_id` (VARCHAR(255) NOT NULL)
-- `text` (TEXT NOT NULL)
-- `created_at` (TIMESTAMP)
-
-## Переменные окружения
-
-- `DATABASE_URL` - строка подключения к PostgreSQL (по умолчанию используется значение из docker-compose)
-- `PORT` - порт для HTTP сервера (по умолчанию 8080)
-
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | value from `docker-compose.yml` | PostgreSQL connection string |
+| `PORT` | `8080` | HTTP listen port |
